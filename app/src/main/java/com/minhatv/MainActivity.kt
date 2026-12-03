@@ -11,7 +11,12 @@ import android.content.pm.ResolveInfo
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorFilter
 import android.graphics.Outline
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.PixelFormat
+import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
@@ -30,6 +35,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewOutlineProvider
 import android.view.animation.DecelerateInterpolator
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
@@ -41,33 +47,129 @@ import android.widget.TextView
 class MainActivity : Activity() {
 
     private enum class AppCategory { STREAMING, MUSIC, GAMES, PHONE }
+    private enum class HomeTab { FOR_YOU, STREAMING, MEDIA_GAMES, ALL_APPS }
 
     private class ThemeOption(
         val pt: String,
         val en: String,
-        val c1: Int,
-        val c2: Int,
+        val baseDark: Int,
+        val heroFallback: Int,
         val accent: Int,
         val dynamic: Boolean = false
     )
 
     private val themes = listOf(
-        ThemeOption("Ambiente", "Ambient", 0xFF1A2234.toInt(), 0xFF070A12.toInt(), 0xFF38BDF8.toInt(), dynamic = true),
-        ThemeOption("Cinema OLED", "OLED Cinema", 0xFF141418.toInt(), 0xFF000000.toInt(), 0xFFE50914.toInt()),
-        ThemeOption("Roxo Neon", "Neon Purple", 0xFF35105E.toInt(), 0xFF100421.toInt(), 0xFFC58CFF.toInt()),
-        ThemeOption("Azul Meia-Noite", "Midnight Blue", 0xFF0B356E.toInt(), 0xFF041024.toInt(), 0xFF6CB6FF.toInt()),
-        ThemeOption("Esmeralda", "Emerald", 0xFF0D4F33.toInt(), 0xFF04170F.toInt(), 0xFF6FE3A5.toInt()),
-        ThemeOption("Pôr do Sol", "Sunset", 0xFF731E30.toInt(), 0xFF1B081E.toInt(), 0xFFFFB067.toInt())
+        ThemeOption("Ambiente", "Ambient", 0xFF0A0D14.toInt(), 0xFF1B2840.toInt(), 0xFF38BDF8.toInt(), dynamic = true),
+        ThemeOption("Tizen Azul", "Tizen Blue", 0xFF090D16.toInt(), 0xFF102A4C.toInt(), 0xFF60A5FA.toInt()),
+        ThemeOption("Cinema OLED", "OLED Cinema", 0xFF050507.toInt(), 0xFF1F1216.toInt(), 0xFFE50914.toInt()),
+        ThemeOption("Roxo Studio", "Studio Purple", 0xFF0B0714.toInt(), 0xFF2B124C.toInt(), 0xFFC084FC.toInt()),
+        ThemeOption("Esmeralda", "Emerald", 0xFF06110D.toInt(), 0xFF0D3B28.toInt(), 0xFF34D399.toInt())
     )
+
+    private class NavIconDrawable(
+        private val iconType: Int,
+        private val strokeColor: Int
+    ) : Drawable() {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = strokeColor
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+
+        override fun draw(canvas: Canvas) {
+            val w = bounds.width().toFloat()
+            val h = bounds.height().toFloat()
+            if (w <= 0f || h <= 0f) return
+            val cx = w / 2f
+            val cy = h / 2f
+            val r = minOf(w, h) * 0.34f
+            paint.strokeWidth = maxOf(2f, minOf(w, h) * 0.085f)
+            paint.style = Paint.Style.STROKE
+
+            when (iconType) {
+                0 -> { // Search
+                    val gr = r * 0.72f
+                    canvas.drawCircle(cx - r * 0.15f, cy - r * 0.15f, gr, paint)
+                    canvas.drawLine(
+                        cx + gr * 0.45f,
+                        cy + gr * 0.45f,
+                        cx + r * 0.95f,
+                        cy + r * 0.95f,
+                        paint
+                    )
+                }
+                1 -> { // Home
+                    val p = Path().apply {
+                        moveTo(cx - r, cy - r * 0.1f)
+                        lineTo(cx, cy - r * 0.95f)
+                        lineTo(cx + r, cy - r * 0.1f)
+                        moveTo(cx - r * 0.68f, cy - r * 0.25f)
+                        lineTo(cx - r * 0.68f, cy + r * 0.85f)
+                        lineTo(cx + r * 0.68f, cy + r * 0.85f)
+                        lineTo(cx + r * 0.68f, cy - r * 0.25f)
+                    }
+                    canvas.drawPath(p, paint)
+                }
+                2 -> { // Streaming / Play TV
+                    val rect = RectF(cx - r, cy - r * 0.72f, cx + r, cy + r * 0.72f)
+                    canvas.drawRoundRect(rect, r * 0.28f, r * 0.28f, paint)
+                    val play = Path().apply {
+                        moveTo(cx - r * 0.22f, cy - r * 0.32f)
+                        lineTo(cx + r * 0.34f, cy)
+                        lineTo(cx - r * 0.22f, cy + r * 0.32f)
+                        close()
+                    }
+                    paint.style = Paint.Style.FILL
+                    canvas.drawPath(play, paint)
+                }
+                3 -> { // Music & Games (4-dot hub)
+                    val off = r * 0.48f
+                    val dr = r * 0.28f
+                    canvas.drawCircle(cx - off, cy - off, dr, paint)
+                    canvas.drawCircle(cx + off, cy - off, dr, paint)
+                    canvas.drawCircle(cx - off, cy + off, dr, paint)
+                    canvas.drawCircle(cx + off, cy + off, dr, paint)
+                }
+                4 -> { // All / Phone Apps Grid
+                    val s = r * 0.46f
+                    val g = r * 0.18f
+                    canvas.drawRoundRect(RectF(cx - s - g, cy - s - g, cx - g, cy - g), 4f, 4f, paint)
+                    canvas.drawRoundRect(RectF(cx + g, cy - s - g, cx + s + g, cy - g), 4f, 4f, paint)
+                    canvas.drawRoundRect(RectF(cx - s - g, cy + g, cx - g, cy + s + g), 4f, 4f, paint)
+                    canvas.drawRoundRect(RectF(cx + g, cy + g, cx + s + g, cy + s + g), 4f, 4f, paint)
+                }
+                5 -> { // Theme / Contrast
+                    canvas.drawCircle(cx, cy, r * 0.85f, paint)
+                    paint.style = Paint.Style.FILL
+                    val arc = RectF(cx - r * 0.85f, cy - r * 0.85f, cx + r * 0.85f, cy + r * 0.85f)
+                    canvas.drawArc(arc, -90f, 180f, true, paint)
+                }
+            }
+        }
+
+        override fun setAlpha(alpha: Int) {
+            paint.alpha = alpha
+        }
+
+        override fun setColorFilter(colorFilter: ColorFilter?) {
+            paint.colorFilter = colorFilter
+        }
+
+        @Deprecated("Deprecated in Java")
+        override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+    }
 
     private lateinit var prefs: SharedPreferences
     private var rootScroll: ScrollView? = null
     private var firstFocusableCard: View? = null
-    private var currentBgTop = 0xFF1A2234.toInt()
-    private var currentBgBottom = 0xFF070A12.toInt()
-    private var bgAnimator: ValueAnimator? = null
+    private var heroBgLayer: FrameLayout? = null
+    private var currentHeroColor = 0xFF1B2840.toInt()
+    private var heroAnimator: ValueAnimator? = null
     private var needsRefresh = false
-    private var showingPhoneApps = false
+    private var currentTab = HomeTab.FOR_YOU
+    private var searchQuery = ""
+    private var highlightedApp: ResolveInfo? = null
 
     private val colorCache = mutableMapOf<String, Int>()
     private val bannerCache = mutableMapOf<String, Drawable?>()
@@ -104,8 +206,13 @@ class MainActivity : Activity() {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        if (showingPhoneApps) {
-            showingPhoneApps = false
+        if (searchQuery.isNotEmpty()) {
+            searchQuery = ""
+            build()
+            return
+        }
+        if (currentTab != HomeTab.FOR_YOU) {
+            currentTab = HomeTab.FOR_YOU
             build()
             return
         }
@@ -124,36 +231,50 @@ class MainActivity : Activity() {
 
         val appInfo = ri.activityInfo.applicationInfo
 
+        val excludedFromMedia = listOf(
+            "musically", "tiktok", "kwai", "instagram", "facebook", "whatsapp",
+            "telegram", "snapchat", "twitter", "threads", "pinterest", "reddit",
+            "capcut", "inshot", "kinemaster", "canva", "lightroom", "snapseed",
+            "picsart", "gallery", "galeria", "camera", "photos", "photoshop",
+            "recorder", "gravador", "files", "documents", "chrome", "browser",
+            "settings", "vending", "gms", "contacts", "dialer", "messaging"
+        )
+
         val musicKeywords = listOf(
             "youtube.music", "spotify", "deezer", "tidal", "soundcloud",
             "pandora", "tunein", "radio", "audible", "podcast",
             "poweramp", "musicolet", "aimp", "apple.android.music", "amazon.mp3"
         )
+
         val gameKeywords = listOf(
-            "game", "retroarch", "ppsspp", "dolphin", "aethersx2", "nethersx2",
+            "retroarch", "ppsspp", "dolphin", "aethersx2", "nethersx2",
             "duckstation", "citra", "yuzu", "sudachi", "mupen", "lemuroid",
             "xbox", "gamepass", "steam", "geforcenow", "luna", "epicgames",
             "minecraft", "roblox", "brawl", "clash", "freefire", "pubg",
-            "activision", "gameloft", "supercell", "play.games"
+            "activision", "gameloft", "supercell", "play.games", "valvesoftware.android.steam"
         )
+
         val streamingKeywords = listOf(
             "netflix", "primevideo", "amazon.avod", "disney", "youtube",
             "hbo", "max", "wbd", "globo", "paramount", "starplus",
             "apple.atve", "stremio", "kodi", "plex", "vlc", "mxtech",
             "iptv", "tivimate", "pluto", "crunchyroll", "twitch", "sky",
             "claro", "directv", "magis", "smarttube", "nova", "mpv",
-            "emby", "jellyfin", "tv", "video", "cinema", "cine", "player", "tubi"
+            "emby", "jellyfin", "tubi", "viki", "mubi", "telecine", "premiere"
         )
 
+        val isExcluded = excludedFromMedia.any { pk.contains(it) }
+
         val result = when {
-            musicKeywords.any { pk.contains(it) } -> AppCategory.MUSIC
             gameKeywords.any { pk.contains(it) } -> AppCategory.GAMES
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && appInfo.category == ApplicationInfo.CATEGORY_GAME -> AppCategory.GAMES
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && appInfo.category == ApplicationInfo.CATEGORY_AUDIO -> AppCategory.MUSIC
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && appInfo.category == ApplicationInfo.CATEGORY_VIDEO -> AppCategory.STREAMING
             @Suppress("DEPRECATION")
             ((appInfo.flags and ApplicationInfo.FLAG_IS_GAME) != 0) -> AppCategory.GAMES
+            musicKeywords.any { pk.contains(it) } -> AppCategory.MUSIC
+            isExcluded -> AppCategory.PHONE
             streamingKeywords.any { pk.contains(it) } -> AppCategory.STREAMING
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && appInfo.category == ApplicationInfo.CATEGORY_AUDIO -> AppCategory.MUSIC
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && appInfo.category == ApplicationInfo.CATEGORY_VIDEO -> AppCategory.STREAMING
             leanbackPackages.contains(ri.activityInfo.packageName) -> AppCategory.STREAMING
             else -> AppCategory.PHONE
         }
@@ -216,6 +337,28 @@ class MainActivity : Activity() {
             .show()
     }
 
+    private fun showSearchDialog(en: Boolean) {
+        val input = EditText(this).apply {
+            hint = if (en) "Type app name..." else "Digite o nome do app..."
+            setText(searchQuery)
+            setTextColor(Color.WHITE)
+            setHintTextColor(0x88FFFFFF.toInt())
+            setSingleLine(true)
+        }
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle(if (en) "Search Apps" else "Buscar Aplicativos")
+            .setView(input)
+            .setPositiveButton(if (en) "Search" else "Buscar") { _, _ ->
+                searchQuery = input.text.toString().trim()
+                build()
+            }
+            .setNegativeButton(if (en) "Clear" else "Limpar") { _, _ ->
+                searchQuery = ""
+                build()
+            }
+            .show()
+    }
+
     private fun openAppSettings(pk: String) {
         needsRefresh = true
         val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
@@ -230,8 +373,8 @@ class MainActivity : Activity() {
         val isFav = getSavedList("favorites").contains(pk)
 
         val options = arrayOf(
-            if (isFav) (if (en) "Remove from TV Favorites" else "Remover dos Favoritos da TV")
-            else (if (en) "Pin to TV Home (Favorites)" else "Fixar na Tela Inicial (Favoritos)"),
+            if (isFav) (if (en) "Remove from Favorites" else "Remover dos Favoritos")
+            else (if (en) "Pin to Favorites" else "Fixar nos Favoritos"),
             if (en) "Hide App" else "Ocultar App",
             if (en) "App Info & Uninstall" else "Detalhes do App / Desinstalar"
         )
@@ -283,8 +426,8 @@ class MainActivity : Activity() {
                     Color.colorToHSV(px, hsv)
                     val sat = hsv[1]
                     val brightness = hsv[2]
-                    if (brightness < 0.16f || (sat < 0.15f && brightness > 0.88f)) continue
-                    val score = sat * 2.4f + brightness
+                    if (brightness < 0.16f || (sat < 0.14f && brightness > 0.86f)) continue
+                    val score = sat * 2.5f + brightness
                     if (score > bestScore) {
                         bestScore = score
                         bestColor = px
@@ -301,6 +444,11 @@ class MainActivity : Activity() {
         return extracted
     }
 
+    private fun isBrightColor(color: Int): Boolean {
+        val lum = (0.299 * Color.red(color) + 0.587 * Color.green(color) + 0.114 * Color.blue(color)) / 255.0
+        return lum > 0.62
+    }
+
     private fun darkenColor(color: Int, factor: Float): Int {
         val r = (Color.red(color) * factor).toInt().coerceIn(0, 255)
         val g = (Color.green(color) * factor).toInt().coerceIn(0, 255)
@@ -311,22 +459,40 @@ class MainActivity : Activity() {
     private fun withAlpha(color: Int, alpha: Int): Int =
         Color.argb(alpha.coerceIn(0, 255), Color.red(color), Color.green(color), Color.blue(color))
 
-    private fun animateBackgroundTo(targetTop: Int, targetBottom: Int) {
-        bgAnimator?.cancel()
-        val startTop = currentBgTop
-        val startBottom = currentBgBottom
-        bgAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 340
+    private fun makeHeroBackdrop(accentColor: Int, baseDark: Int): Drawable {
+        val safeColor = if (isBrightColor(accentColor)) darkenColor(accentColor, 0.42f) else accentColor
+        val topLeft = darkenColor(safeColor, 0.55f)
+        val topRight = darkenColor(safeColor, 0.28f)
+
+        val baseGrad = GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            intArrayOf(topLeft, topRight, baseDark)
+        )
+        val rightGlow = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            gradientType = GradientDrawable.RADIAL_GRADIENT
+            gradientRadius = 520f
+            setGradientCenter(0.82f, 0.35f)
+            setColors(intArrayOf(withAlpha(safeColor, 0x66), 0x00000000))
+        }
+        val bottomFade = GradientDrawable(
+            GradientDrawable.Orientation.BOTTOM_TOP,
+            intArrayOf(baseDark, withAlpha(baseDark, 0xCC), 0x00000000)
+        )
+        return LayerDrawable(arrayOf(baseGrad, rightGlow, bottomFade))
+    }
+
+    private fun animateHeroBackdrop(targetColor: Int, baseDark: Int) {
+        heroAnimator?.cancel()
+        val startColor = currentHeroColor
+        heroAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 320
             interpolator = DecelerateInterpolator()
             val evaluator = ArgbEvaluator()
             addUpdateListener { anim ->
                 val f = anim.animatedValue as Float
-                currentBgTop = evaluator.evaluate(f, startTop, targetTop) as Int
-                currentBgBottom = evaluator.evaluate(f, startBottom, targetBottom) as Int
-                rootScroll?.background = GradientDrawable(
-                    GradientDrawable.Orientation.TL_BR,
-                    intArrayOf(currentBgTop, currentBgBottom)
-                )
+                currentHeroColor = evaluator.evaluate(f, startColor, targetColor) as Int
+                heroBgLayer?.background = makeHeroBackdrop(currentHeroColor, baseDark)
             }
             start()
         }
@@ -343,14 +509,29 @@ class MainActivity : Activity() {
 
         val hiddenSet = getSavedList("hidden").toSet()
         val visibleApps = apps.filter { it.activityInfo.packageName !in hiddenSet }
+        val filteredBySearch = if (searchQuery.isEmpty()) {
+            visibleApps
+        } else {
+            visibleApps.filter {
+                it.loadLabel(pm).toString().contains(searchQuery, ignoreCase = true)
+            }
+        }
 
-        val streamingApps = visibleApps.filter { classifyApp(it) == AppCategory.STREAMING }
-        val musicApps = visibleApps.filter { classifyApp(it) == AppCategory.MUSIC }
-        val gameApps = visibleApps.filter { classifyApp(it) == AppCategory.GAMES }
-        val phoneApps = visibleApps.filter { classifyApp(it) == AppCategory.PHONE }
+        val streamingApps = filteredBySearch.filter { classifyApp(it) == AppCategory.STREAMING }
+        val musicApps = filteredBySearch.filter { classifyApp(it) == AppCategory.MUSIC }
+        val gameApps = filteredBySearch.filter { classifyApp(it) == AppCategory.GAMES }
+        val mediaAndGames = filteredBySearch.filter {
+            val c = classifyApp(it)
+            c == AppCategory.MUSIC || c == AppCategory.GAMES
+        }
+        val favApps = getSavedList("favorites").mapNotNull { pk ->
+            filteredBySearch.firstOrNull { it.activityInfo.packageName == pk }
+        }
+        val recentApps = getSavedList("recent").mapNotNull { pk ->
+            filteredBySearch.firstOrNull { it.activityInfo.packageName == pk }
+        }
 
-        currentBgTop = theme.c1
-        currentBgBottom = theme.c2
+        currentHeroColor = theme.heroFallback
         firstFocusableCard = null
         var viewToRestoreFocus: View? = null
         var activeCardView: View? = null
@@ -372,71 +553,275 @@ class MainActivity : Activity() {
             view.clipToOutline = true
         }
 
-        fun topPill(tag: String, label: String, highlighted: Boolean = false, onClick: () -> Unit): TextView {
-            val baseBg = if (highlighted) withAlpha(theme.accent, 0x33) else 0x1AFFFFFF
-            val baseBorder = if (highlighted) theme.accent else 0x26FFFFFF
-            val tv = TextView(this).apply {
+        // --- BARRA LATERAL ESQUERDA (ESTILO SAMSUNG TIZEN OS) ---
+        fun sideNavItem(tag: String, iconType: Int, active: Boolean, onClick: () -> Unit): View {
+            val btn = FrameLayout(this).apply {
                 this.tag = tag
-                text = label
-                textSize = 13f
-                setTextColor(Color.WHITE)
-                setTypeface(typeface, Typeface.BOLD)
-                setPadding(dp(18), dp(10), dp(18), dp(10))
                 isFocusable = true
                 isClickable = true
                 background = StateListDrawable().apply {
                     addState(
                         intArrayOf(android.R.attr.state_focused),
-                        roundBox(0x44FFFFFF, theme.accent, dp(2), 24)
+                        roundBox(0x38FFFFFF, Color.WHITE, dp(2), 14)
                     )
                     addState(
                         intArrayOf(android.R.attr.state_hovered),
-                        roundBox(0x33FFFFFF, theme.accent, dp(2), 24)
+                        roundBox(0x28FFFFFF, 0x66FFFFFF, dp(1), 14)
                     )
-                    addState(intArrayOf(), roundBox(baseBg, baseBorder, dp(1), 24))
+                    addState(
+                        intArrayOf(),
+                        roundBox(if (active) 0x22FFFFFF else 0x00000000, 0, 0, 14)
+                    )
                 }
                 setOnFocusChangeListener { v, hasFocus ->
-                    v.animate().scaleX(if (hasFocus) 1.06f else 1f)
-                        .scaleY(if (hasFocus) 1.06f else 1f)
-                        .setDuration(140).start()
+                    v.animate().scaleX(if (hasFocus) 1.12f else 1f)
+                        .scaleY(if (hasFocus) 1.12f else 1f)
+                        .setDuration(130).start()
                 }
                 setOnClickListener { onClick() }
+            }
+
+            if (active) {
+                btn.addView(View(this).apply {
+                    background = roundBox(theme.accent, 0, 0, 4)
+                }, FrameLayout.LayoutParams(dp(3), dp(18), Gravity.START or Gravity.CENTER_VERTICAL))
+            }
+
+            btn.addView(ImageView(this).apply {
+                setImageDrawable(NavIconDrawable(iconType, if (active) Color.WHITE else 0xAAFFFFFF.toInt()))
+            }, FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
+
+            if (focusTag == tag) viewToRestoreFocus = btn
+            return btn
+        }
+
+        val leftRail = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(8), dp(22), dp(8), dp(22))
+            background = GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(0xFF06080D.toInt(), 0xE6090C13.toInt())
+            )
+        }
+
+        // Indicador superior da TV
+        val tvBadge = TextView(this).apply {
+            text = "TV"
+            textSize = 11f
+            setTextColor(Color.BLACK)
+            setTypeface(typeface, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            background = roundBox(theme.accent, 0, 0, 16)
+        }
+        leftRail.addView(tvBadge, LinearLayout.LayoutParams(dp(32), dp(32)).apply {
+            bottomMargin = dp(20)
+        })
+
+        leftRail.addView(
+            sideNavItem("nav_search", 0, searchQuery.isNotEmpty()) {
+                showSearchDialog(en)
+            },
+            LinearLayout.LayoutParams(dp(42), dp(42)).apply { bottomMargin = dp(10) }
+        )
+        leftRail.addView(
+            sideNavItem("nav_home", 1, currentTab == HomeTab.FOR_YOU && searchQuery.isEmpty()) {
+                searchQuery = ""
+                currentTab = HomeTab.FOR_YOU
+                build("nav_home")
+            },
+            LinearLayout.LayoutParams(dp(42), dp(42)).apply { bottomMargin = dp(10) }
+        )
+        leftRail.addView(
+            sideNavItem("nav_stream", 2, currentTab == HomeTab.STREAMING) {
+                currentTab = HomeTab.STREAMING
+                build("nav_stream")
+            },
+            LinearLayout.LayoutParams(dp(42), dp(42)).apply { bottomMargin = dp(10) }
+        )
+        leftRail.addView(
+            sideNavItem("nav_media", 3, currentTab == HomeTab.MEDIA_GAMES) {
+                currentTab = HomeTab.MEDIA_GAMES
+                build("nav_media")
+            },
+            LinearLayout.LayoutParams(dp(42), dp(42)).apply { bottomMargin = dp(10) }
+        )
+        leftRail.addView(
+            sideNavItem("nav_all", 4, currentTab == HomeTab.ALL_APPS) {
+                currentTab = HomeTab.ALL_APPS
+                build("nav_all")
+            },
+            LinearLayout.LayoutParams(dp(42), dp(42))
+        )
+
+        leftRail.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
+
+        leftRail.addView(
+            sideNavItem("nav_theme", 5, false) {
+                prefs.edit().putInt("theme", (themeIdx + 1) % themes.size).apply()
+                build("nav_theme")
+            },
+            LinearLayout.LayoutParams(dp(42), dp(42))
+        )
+
+        // --- HERO BANNER GIGANTE NO TOPO (ESTILO SMART TV) ---
+        val heroCategory = TextView(this).apply {
+            textSize = 11.5f
+            setTextColor(theme.accent)
+            setTypeface(typeface, Typeface.BOLD)
+            letterSpacing = 0.1f
+        }
+        val heroTitle = TextView(this).apply {
+            textSize = 32f
+            setTextColor(Color.WHITE)
+            setTypeface(typeface, Typeface.BOLD)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        val heroSub = TextView(this).apply {
+            textSize = 13.5f
+            setTextColor(0xCCFFFFFF.toInt())
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        val heroWatchBtn = TextView(this).apply {
+            tag = "hero_launch"
+            text = if (en) "Launch Now" else "Abrir Agora"
+            textSize = 13.5f
+            setTextColor(Color.BLACK)
+            setTypeface(typeface, Typeface.BOLD)
+            setPadding(dp(22), dp(10), dp(22), dp(10))
+            isFocusable = true
+            isClickable = true
+            background = StateListDrawable().apply {
+                addState(
+                    intArrayOf(android.R.attr.state_focused),
+                    roundBox(Color.WHITE, theme.accent, dp(3), 22)
+                )
+                addState(intArrayOf(), roundBox(0xE6FFFFFF.toInt(), 0, 0, 22))
+            }
+            setOnFocusChangeListener { v, hasFocus ->
+                v.animate().scaleX(if (hasFocus) 1.07f else 1f)
+                    .scaleY(if (hasFocus) 1.07f else 1f)
+                    .setDuration(140).start()
+            }
+            setOnClickListener {
+                highlightedApp?.let { launch(it) }
+            }
+        }
+        if (focusTag == "hero_launch") viewToRestoreFocus = heroWatchBtn
+
+        val heroArtwork = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.FIT_CENTER
+        }
+
+        fun updateHero(ri: ResolveInfo) {
+            highlightedApp = ri
+            val pk = ri.activityInfo.packageName
+            val isFav = getSavedList("favorites").contains(pk)
+            val cat = classifyApp(ri)
+            val appColor = getDominantColor(ri, theme.heroFallback)
+
+            heroTitle.text = ri.loadLabel(pm)
+            heroCategory.text = when {
+                isFav -> if (en) "★ FAVORITE" else "★ FAVORITO"
+                cat == AppCategory.STREAMING -> "STREAMING & TV"
+                cat == AppCategory.MUSIC -> if (en) "MUSIC & AUDIO" else "MÚSICA & ÁUDIO"
+                cat == AppCategory.GAMES -> if (en) "GAMES" else "JOGOS"
+                else -> if (en) "APPLICATION" else "APLICATIVO"
+            }
+            heroSub.text = if (en) {
+                "Press OK to launch  •  Hold OK for options"
+            } else {
+                "Pressione OK para abrir  •  Segure OK para opções"
+            }
+
+            val banner = getAppBanner(ri)
+            if (banner != null) {
+                heroArtwork.setImageDrawable(banner)
+                heroArtwork.scaleType = ImageView.ScaleType.CENTER_CROP
+            } else {
+                heroArtwork.setImageDrawable(ri.loadIcon(pm))
+                heroArtwork.scaleType = ImageView.ScaleType.FIT_CENTER
+            }
+
+            if (theme.dynamic) {
+                animateHeroBackdrop(appColor, theme.baseDark)
+            }
+        }
+
+        // --- ABAS EM PÍLULA (FOR YOU / STREAMING / MEDIA & GAMES / ALL) ---
+        fun tabPill(tag: String, label: String, targetTab: HomeTab): TextView {
+            val selected = currentTab == targetTab
+            val tv = TextView(this).apply {
+                this.tag = tag
+                text = label
+                textSize = 13.5f
+                setTextColor(if (selected) Color.BLACK else Color.WHITE)
+                setTypeface(typeface, Typeface.BOLD)
+                setPadding(dp(20), dp(9), dp(20), dp(9))
+                isFocusable = true
+                isClickable = true
+                background = StateListDrawable().apply {
+                    addState(
+                        intArrayOf(android.R.attr.state_focused),
+                        roundBox(
+                            if (selected) Color.WHITE else 0x44FFFFFF,
+                            theme.accent,
+                            dp(2),
+                            22
+                        )
+                    )
+                    addState(
+                        intArrayOf(),
+                        roundBox(if (selected) Color.WHITE else 0x26FFFFFF, 0, 0, 22)
+                    )
+                }
+                setOnFocusChangeListener { v, hasFocus ->
+                    v.animate().scaleX(if (hasFocus) 1.07f else 1f)
+                        .scaleY(if (hasFocus) 1.07f else 1f)
+                        .setDuration(130).start()
+                }
+                setOnClickListener {
+                    currentTab = targetTab
+                    build(tag)
+                }
             }
             if (focusTag == tag) viewToRestoreFocus = tv
             return tv
         }
 
-        // --- CARD CINEMA 16:9 (NOME APARECE APENAS NO CARD SELECIONADO) ---
-        fun tvCard(
-            ri: ResolveInfo,
-            horizontalScrollParent: HorizontalScrollView? = null,
-            alwaysShowTitle: Boolean = false
-        ): View {
+        // --- CARD TIPO 1: GRANDE WIDESCREEN 16:9 (RECENTES & DESTAQUES) ---
+        fun showcaseCard(ri: ResolveInfo, hsv: HorizontalScrollView? = null): View {
             val pk = ri.activityInfo.packageName
             val banner = getAppBanner(ri)
-            val appColor = getDominantColor(ri, theme.accent)
+            val appColor = getDominantColor(ri, theme.heroFallback)
+            val bright = isBrightColor(appColor)
             val isFav = getSavedList("favorites").contains(pk)
 
             val card = FrameLayout(this).apply {
                 isFocusable = true
                 isClickable = true
                 clipChildren = true
-                applyRoundedClip(this, 16)
+                applyRoundedClip(this, 14)
 
                 if (banner != null) {
-                    background = roundBox(0xFF141418.toInt(), 0, 0, 16)
+                    background = roundBox(0xFF141821.toInt(), 0, 0, 14)
                 } else {
+                    val cStart = if (bright) darkenColor(appColor, 0.36f) else darkenColor(appColor, 0.62f)
+                    val cEnd = darkenColor(appColor, 0.16f)
                     val baseGrad = GradientDrawable(
                         GradientDrawable.Orientation.TL_BR,
-                        intArrayOf(darkenColor(appColor, 0.56f), darkenColor(appColor, 0.16f))
-                    ).apply { cornerRadius = dp(16).toFloat() }
+                        intArrayOf(cStart, cEnd)
+                    ).apply { cornerRadius = dp(14).toFloat() }
 
+                    val glowAlpha = if (bright) 0x22 else 0x48
                     val glowGrad = GradientDrawable().apply {
                         shape = GradientDrawable.RECTANGLE
                         gradientType = GradientDrawable.RADIAL_GRADIENT
-                        gradientRadius = dp(115).toFloat()
-                        setColors(intArrayOf(withAlpha(appColor, 0x55), 0x00000000))
-                        cornerRadius = dp(16).toFloat()
+                        gradientRadius = dp(110).toFloat()
+                        setColors(intArrayOf(withAlpha(appColor, glowAlpha), 0x00000000))
+                        cornerRadius = dp(14).toFloat()
                     }
                     background = LayerDrawable(arrayOf(baseGrad, glowGrad))
                 }
@@ -451,99 +836,87 @@ class MainActivity : Activity() {
                 card.addView(ImageView(this).apply {
                     setImageDrawable(ri.loadIcon(pm))
                     scaleType = ImageView.ScaleType.FIT_CENTER
-                }, FrameLayout.LayoutParams(dp(62), dp(62), Gravity.CENTER))
+                }, FrameLayout.LayoutParams(dp(56), dp(56), Gravity.CENTER).apply {
+                    bottomMargin = dp(8)
+                })
             }
 
             if (isFav) {
                 card.addView(TextView(this).apply {
                     text = "★"
-                    textSize = 11f
+                    textSize = 10.5f
                     setTextColor(Color.WHITE)
-                    gravity = Gravity.CENTER
-                    setPadding(dp(7), dp(2), dp(7), dp(2))
-                    background = roundBox(0x73000000, 0x44FFFFFF, dp(1), 10)
+                    setPadding(dp(6), dp(2), dp(6), dp(2))
+                    background = roundBox(0x88000000.toInt(), 0, 0, 8)
                 }, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply {
-                    topMargin = dp(8)
-                    rightMargin = dp(8)
+                    topMargin = dp(7)
+                    rightMargin = dp(7)
                 })
             }
 
-            // Vinheta com título que surge suavemente apenas ao focar (estilo Apple TV)
-            val titleOverlay = LinearLayout(this).apply {
+            val bottomScrim = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(12), dp(18), dp(12), dp(9))
-                alpha = if (alwaysShowTitle) 1f else 0f
+                setPadding(dp(10), dp(14), dp(10), dp(7))
                 background = GradientDrawable(
                     GradientDrawable.Orientation.BOTTOM_TOP,
-                    intArrayOf(0xE6000000.toInt(), 0x80000000.toInt(), 0x00000000)
+                    intArrayOf(0xD9000000.toInt(), 0x00000000)
                 )
             }
-            titleOverlay.addView(TextView(this).apply {
+            bottomScrim.addView(TextView(this).apply {
                 text = ri.loadLabel(pm)
                 setTextColor(Color.WHITE)
-                textSize = 13f
+                textSize = 12f
                 setTypeface(typeface, Typeface.BOLD)
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
             }, LinearLayout.LayoutParams(-1, -2))
-            card.addView(titleOverlay, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
+            card.addView(bottomScrim, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
 
-            // Borda luminosa de foco
             val focusBorder = View(this).apply {
-                background = roundBox(0x00000000, Color.WHITE, dp(3), 16)
+                background = roundBox(0x00000000, Color.WHITE, dp(3), 14)
                 alpha = 0f
             }
             card.addView(focusBorder, FrameLayout.LayoutParams(-1, -1))
 
-            fun deactivateVisuals() {
-                card.animate().scaleX(1.0f).scaleY(1.0f)
-                    .setDuration(160).setInterpolator(DecelerateInterpolator()).start()
+            fun deactivate() {
+                card.animate().scaleX(1f).scaleY(1f)
+                    .setDuration(150).setInterpolator(DecelerateInterpolator()).start()
                 card.elevation = dp(2).toFloat()
-                focusBorder.animate().alpha(0f).setDuration(150).start()
-                if (!alwaysShowTitle) {
-                    titleOverlay.animate().alpha(0f).setDuration(140).start()
-                }
+                focusBorder.animate().alpha(0f).setDuration(140).start()
             }
 
-            fun activateVisuals(fromDpad: Boolean) {
+            fun activate(fromDpad: Boolean) {
                 if (activeCardView != null && activeCardView !== card) {
                     resetActiveCard?.invoke()
                 }
                 activeCardView = card
-                resetActiveCard = { deactivateVisuals() }
+                resetActiveCard = { deactivate() }
 
-                card.animate().scaleX(1.08f).scaleY(1.08f)
-                    .setDuration(160).setInterpolator(DecelerateInterpolator()).start()
-                card.elevation = dp(16).toFloat()
-                focusBorder.animate().alpha(1f).setDuration(150).start()
-                titleOverlay.animate().alpha(1f).setDuration(150).start()
-
-                if (theme.dynamic) {
-                    animateBackgroundTo(darkenColor(appColor, 0.34f), darkenColor(appColor, 0.08f))
-                }
+                card.animate().scaleX(1.07f).scaleY(1.07f)
+                    .setDuration(150).setInterpolator(DecelerateInterpolator()).start()
+                card.elevation = dp(14).toFloat()
+                focusBorder.animate().alpha(1f).setDuration(140).start()
+                updateHero(ri)
 
                 if (fromDpad) {
-                    horizontalScrollParent?.let { hsv ->
-                        val scrollX = (card.left - (hsv.width - card.width) / 2).coerceAtLeast(0)
-                        hsv.smoothScrollTo(scrollX, 0)
+                    hsv?.let {
+                        val scrollX = (card.left - (it.width - card.width) / 2).coerceAtLeast(0)
+                        it.smoothScrollTo(scrollX, 0)
                     }
                 }
             }
 
             card.setOnFocusChangeListener { _, hasFocus ->
-                if (hasFocus) activateVisuals(fromDpad = true)
-                else if (activeCardView === card) deactivateVisuals()
+                if (hasFocus) activate(true) else if (activeCardView === card) deactivate()
             }
-
             card.setOnHoverListener { _, event ->
                 when (event.action) {
-                    MotionEvent.ACTION_HOVER_ENTER -> activateVisuals(fromDpad = false)
-                    MotionEvent.ACTION_HOVER_EXIT -> if (activeCardView === card) deactivateVisuals()
+                    MotionEvent.ACTION_HOVER_ENTER -> activate(false)
+                    MotionEvent.ACTION_HOVER_EXIT -> if (activeCardView === card) deactivate()
                 }
                 false
             }
-
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                 card.setOnGenericMotionListener { _, event ->
                     if (event.actionMasked == MotionEvent.ACTION_BUTTON_PRESS &&
@@ -551,12 +924,9 @@ class MainActivity : Activity() {
                     ) {
                         showAppOptionsDialog(ri, en)
                         true
-                    } else {
-                        false
-                    }
+                    } else false
                 }
             }
-
             card.setOnClickListener { launch(ri) }
             card.setOnLongClickListener {
                 showAppOptionsDialog(ri, en)
@@ -567,30 +937,139 @@ class MainActivity : Activity() {
             return card
         }
 
+        // --- CARD TIPO 2: QUADRADO COMPACTO COLORIDO (FAIXA CENTRAL ESTILO SAMSUNG TV) ---
+        fun brandSquareTile(ri: ResolveInfo, hsv: HorizontalScrollView? = null): View {
+            val appColor = getDominantColor(ri, theme.heroFallback)
+            val bright = isBrightColor(appColor)
+
+            val wrapper = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                isFocusable = true
+                isClickable = true
+                clipChildren = false
+                clipToPadding = false
+            }
+
+            val box = FrameLayout(this).apply {
+                clipChildren = true
+                applyRoundedClip(this, 16)
+                val topCol = if (bright) darkenColor(appColor, 0.48f) else appColor
+                val botCol = if (bright) darkenColor(appColor, 0.25f) else darkenColor(appColor, 0.58f)
+                background = GradientDrawable(
+                    GradientDrawable.Orientation.TOP_BOTTOM,
+                    intArrayOf(topCol, botCol)
+                ).apply { cornerRadius = dp(16).toFloat() }
+            }
+
+            box.addView(ImageView(this).apply {
+                setImageDrawable(ri.loadIcon(pm))
+                scaleType = ImageView.ScaleType.FIT_CENTER
+            }, FrameLayout.LayoutParams(dp(46), dp(46), Gravity.CENTER))
+
+            val focusBorder = View(this).apply {
+                background = roundBox(0x00000000, Color.WHITE, dp(3), 16)
+                alpha = 0f
+            }
+            box.addView(focusBorder, FrameLayout.LayoutParams(-1, -1))
+
+            wrapper.addView(box, LinearLayout.LayoutParams(dp(84), dp(84)))
+
+            val labelTv = TextView(this).apply {
+                text = ri.loadLabel(pm)
+                textSize = 11.5f
+                setTextColor(0xCCFFFFFF.toInt())
+                setTypeface(typeface, Typeface.BOLD)
+                gravity = Gravity.CENTER
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                setPadding(dp(2), dp(6), dp(2), 0)
+            }
+            wrapper.addView(labelTv, LinearLayout.LayoutParams(dp(88), -2))
+
+            fun deactivate() {
+                wrapper.animate().scaleX(1f).scaleY(1f)
+                    .setDuration(140).setInterpolator(DecelerateInterpolator()).start()
+                box.elevation = dp(2).toFloat()
+                focusBorder.animate().alpha(0f).setDuration(130).start()
+                labelTv.setTextColor(0xCCFFFFFF.toInt())
+            }
+
+            fun activate(fromDpad: Boolean) {
+                if (activeCardView != null && activeCardView !== wrapper) {
+                    resetActiveCard?.invoke()
+                }
+                activeCardView = wrapper
+                resetActiveCard = { deactivate() }
+
+                wrapper.animate().scaleX(1.10f).scaleY(1.10f)
+                    .setDuration(140).setInterpolator(DecelerateInterpolator()).start()
+                box.elevation = dp(14).toFloat()
+                focusBorder.animate().alpha(1f).setDuration(130).start()
+                labelTv.setTextColor(Color.WHITE)
+                updateHero(ri)
+
+                if (fromDpad) {
+                    hsv?.let {
+                        val scrollX = (wrapper.left - (it.width - wrapper.width) / 2).coerceAtLeast(0)
+                        it.smoothScrollTo(scrollX, 0)
+                    }
+                }
+            }
+
+            wrapper.setOnFocusChangeListener { _, hasFocus ->
+                if (hasFocus) activate(true) else if (activeCardView === wrapper) deactivate()
+            }
+            wrapper.setOnHoverListener { _, event ->
+                when (event.action) {
+                    MotionEvent.ACTION_HOVER_ENTER -> activate(false)
+                    MotionEvent.ACTION_HOVER_EXIT -> if (activeCardView === wrapper) deactivate()
+                }
+                false
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                wrapper.setOnGenericMotionListener { _, event ->
+                    if (event.actionMasked == MotionEvent.ACTION_BUTTON_PRESS &&
+                        event.actionButton == MotionEvent.BUTTON_SECONDARY
+                    ) {
+                        showAppOptionsDialog(ri, en)
+                        true
+                    } else false
+                }
+            }
+            wrapper.setOnClickListener { launch(ri) }
+            wrapper.setOnLongClickListener {
+                showAppOptionsDialog(ri, en)
+                true
+            }
+
+            if (firstFocusableCard == null) firstFocusableCard = wrapper
+            return wrapper
+        }
+
         fun sectionHeader(title: String, count: Int? = null): View {
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(6), dp(22), dp(6), dp(8))
+                setPadding(dp(4), dp(14), dp(4), dp(6))
             }
             row.addView(TextView(this).apply {
                 text = title
-                textSize = 18f
+                textSize = 15.5f
                 setTextColor(Color.WHITE)
                 setTypeface(typeface, Typeface.BOLD)
-                letterSpacing = 0.01f
             })
             if (count != null) {
                 row.addView(TextView(this).apply {
                     text = "  •  $count"
-                    textSize = 13f
+                    textSize = 12.5f
                     setTextColor(0x77FFFFFF.toInt())
                 })
             }
             return row
         }
 
-        fun carouselRow(list: List<ResolveInfo>, cardWidthDp: Int = 224, cardHeightDp: Int = 126): View {
+        fun showcaseRow(list: List<ResolveInfo>): View {
             val hsv = HorizontalScrollView(this).apply {
                 isHorizontalScrollBarEnabled = false
                 clipToPadding = false
@@ -598,16 +1077,36 @@ class MainActivity : Activity() {
             }
             val inner = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
-                setPadding(dp(8), dp(10), dp(32), dp(16))
+                setPadding(dp(6), dp(8), dp(28), dp(12))
                 clipToPadding = false
                 clipChildren = false
             }
             list.forEach { ri ->
                 inner.addView(
-                    tvCard(ri, hsv),
-                    LinearLayout.LayoutParams(dp(cardWidthDp), dp(cardHeightDp)).apply {
-                        rightMargin = dp(18)
-                    }
+                    showcaseCard(ri, hsv),
+                    LinearLayout.LayoutParams(dp(208), dp(117)).apply { rightMargin = dp(14) }
+                )
+            }
+            hsv.addView(inner)
+            return hsv
+        }
+
+        fun brandSquareRow(list: List<ResolveInfo>): View {
+            val hsv = HorizontalScrollView(this).apply {
+                isHorizontalScrollBarEnabled = false
+                clipToPadding = false
+                clipChildren = false
+            }
+            val inner = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(dp(6), dp(10), dp(28), dp(12))
+                clipToPadding = false
+                clipChildren = false
+            }
+            list.forEach { ri ->
+                inner.addView(
+                    brandSquareTile(ri, hsv),
+                    LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(14) }
                 )
             }
             hsv.addView(inner)
@@ -615,208 +1114,311 @@ class MainActivity : Activity() {
         }
 
         fun appGrid(list: List<ResolveInfo>, columns: Int = 5): View {
-            val gridContainer = LinearLayout(this).apply {
+            val grid = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 clipChildren = false
                 clipToPadding = false
-                setPadding(dp(8), dp(10), dp(8), dp(20))
+                setPadding(dp(6), dp(8), dp(6), dp(20))
             }
             list.chunked(columns).forEach { rowItems ->
                 val row = LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL
                     clipChildren = false
                     clipToPadding = false
-                    setPadding(0, 0, 0, dp(18))
+                    setPadding(0, 0, 0, dp(14))
                 }
                 for (i in 0 until columns) {
                     if (i < rowItems.size) {
                         row.addView(
-                            tvCard(rowItems[i], alwaysShowTitle = true),
-                            LinearLayout.LayoutParams(0, dp(116), 1f).apply {
-                                rightMargin = if (i < columns - 1) dp(18) else 0
+                            showcaseCard(rowItems[i]),
+                            LinearLayout.LayoutParams(0, dp(108), 1f).apply {
+                                rightMargin = if (i < columns - 1) dp(14) else 0
                             }
                         )
                     } else {
                         row.addView(
                             View(this),
-                            LinearLayout.LayoutParams(0, dp(116), 1f).apply {
-                                rightMargin = if (i < columns - 1) dp(18) else 0
+                            LinearLayout.LayoutParams(0, dp(108), 1f).apply {
+                                rightMargin = if (i < columns - 1) dp(14) else 0
                             }
                         )
                     }
                 }
-                gridContainer.addView(row)
+                grid.addView(row)
             }
-            return gridContainer
+            return grid
         }
 
-        // --- LAYOUT LIMPO DE SMART TV (SEM PAINEL HERO POLUÍDO) ---
-        val rootContent = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
+        // --- MONTAGEM DO HERO SUPERIOR ---
+        val heroContainer = FrameLayout(this).apply {
             clipChildren = false
             clipToPadding = false
-            setPadding(dp(48), dp(28), dp(48), dp(40))
+        }
+        heroBgLayer = heroContainer
+
+        val heroInner = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(28), dp(20), dp(32), dp(14))
         }
 
-        val topBar = LinearLayout(this).apply {
+        // Barra superior (Logo + Status/Ocultos + Idioma + Relógio)
+        val topStatus = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(6), 0, dp(6), dp(14))
         }
-
         val logo = SpannableString("MinhaTV").apply {
             setSpan(ForegroundColorSpan(theme.accent), 5, 7, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
-        val logoRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        logoRow.addView(TextView(this).apply {
+        topStatus.addView(TextView(this).apply {
             text = logo
-            textSize = 28f
+            textSize = 22f
             setTextColor(Color.WHITE)
             setTypeface(typeface, Typeface.BOLD)
             letterSpacing = -0.02f
-        })
-        if (showingPhoneApps) {
-            logoRow.addView(TextView(this).apply {
-                text = if (en) "  /  Phone Apps" else "  /  Apps do Celular"
-                textSize = 16f
-                setTextColor(0x99FFFFFF.toInt())
-                setTypeface(typeface, Typeface.BOLD)
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+
+        if (searchQuery.isNotEmpty()) {
+            val clearSearchBtn = TextView(this).apply {
+                text = (if (en) "Filter: \"$searchQuery\" ✕" else "Filtro: \"$searchQuery\" ✕")
+                textSize = 12f
+                setTextColor(Color.WHITE)
+                setPadding(dp(12), dp(6), dp(12), dp(6))
+                isFocusable = true
+                isClickable = true
+                background = roundBox(0x33FFFFFF, theme.accent, dp(1), 16)
+                setOnClickListener {
+                    searchQuery = ""
+                    build()
+                }
+            }
+            topStatus.addView(clearSearchBtn, LinearLayout.LayoutParams(-2, -2).apply {
+                rightMargin = dp(10)
             })
         }
-        topBar.addView(logoRow, LinearLayout.LayoutParams(0, -2, 1f))
 
         if (hiddenSet.isNotEmpty()) {
-            topBar.addView(
-                topPill(
-                    "btn_hidden",
-                    (if (en) "Hidden: " else "Ocultos: ") + hiddenSet.size
-                ) {
-                    showHiddenAppsDialog(en)
-                },
-                LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(12) }
-            )
-        }
-
-        if (phoneApps.isNotEmpty() || showingPhoneApps) {
-            val phoneBtnLabel = if (showingPhoneApps) {
-                if (en) "← Back to TV" else "← Voltar para TV"
-            } else {
-                (if (en) "Phone Apps (" else "Apps do Celular (") + "${phoneApps.size})"
+            val hiddenBtn = TextView(this).apply {
+                text = (if (en) "Hidden: " else "Ocultos: ") + hiddenSet.size
+                textSize = 12f
+                setTextColor(0xCCFFFFFF.toInt())
+                setPadding(dp(12), dp(6), dp(12), dp(6))
+                isFocusable = true
+                isClickable = true
+                background = roundBox(0x22FFFFFF, 0x33FFFFFF, dp(1), 16)
+                setOnClickListener { showHiddenAppsDialog(en) }
             }
-            topBar.addView(
-                topPill("btn_phone_apps", phoneBtnLabel, highlighted = showingPhoneApps) {
-                    showingPhoneApps = !showingPhoneApps
-                    build()
-                },
-                LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(12) }
-            )
+            topStatus.addView(hiddenBtn, LinearLayout.LayoutParams(-2, -2).apply {
+                rightMargin = dp(10)
+            })
         }
 
-        topBar.addView(
-            topPill("btn_theme", (if (en) "Theme: " else "Tema: ") + (if (en) theme.en else theme.pt)) {
-                prefs.edit().putInt("theme", (themeIdx + 1) % themes.size).apply()
-                build("btn_theme")
-            },
-            LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(12) }
-        )
-
-        topBar.addView(
-            topPill("btn_lang", if (en) "EN" else "PT") {
+        val langBtn = TextView(this).apply {
+            tag = "btn_lang"
+            text = if (en) "EN" else "PT"
+            textSize = 12f
+            setTextColor(Color.WHITE)
+            setTypeface(typeface, Typeface.BOLD)
+            setPadding(dp(12), dp(6), dp(12), dp(6))
+            isFocusable = true
+            isClickable = true
+            background = StateListDrawable().apply {
+                addState(intArrayOf(android.R.attr.state_focused), roundBox(0x44FFFFFF, theme.accent, dp(2), 16))
+                addState(intArrayOf(), roundBox(0x22FFFFFF, 0x33FFFFFF, dp(1), 16))
+            }
+            setOnClickListener {
                 prefs.edit().putString("lang", if (en) "pt" else "en").apply()
                 build("btn_lang")
-            },
-            LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(22) }
-        )
+            }
+        }
+        if (focusTag == "btn_lang") viewToRestoreFocus = langBtn
+        topStatus.addView(langBtn, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(16) })
 
-        topBar.addView(TextClock(this).apply {
+        topStatus.addView(TextClock(this).apply {
             format24Hour = "HH:mm"
             format12Hour = "HH:mm"
-            textSize = 25f
+            textSize = 21f
             setTextColor(Color.WHITE)
             setTypeface(typeface, Typeface.BOLD)
         })
+        heroInner.addView(topStatus)
 
-        rootContent.addView(topBar)
+        // Palco central do Hero (Informações à esquerda + Arte à direita)
+        val heroStage = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(14), 0, dp(14))
+        }
+        val heroTextCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        heroTextCol.addView(heroCategory)
+        heroTextCol.addView(heroTitle, LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = dp(2)
+            bottomMargin = dp(4)
+        })
+        heroTextCol.addView(heroSub, LinearLayout.LayoutParams(-1, -2).apply {
+            bottomMargin = dp(12)
+        })
+        heroTextCol.addView(heroWatchBtn, LinearLayout.LayoutParams(-2, -2))
+        heroStage.addView(heroTextCol, LinearLayout.LayoutParams(0, -2, 1f))
 
-        if (showingPhoneApps) {
-            // MODO GAVETA SECUNDÁRIA: Apps utilitários do celular
-            rootContent.addView(
-                sectionHeader(
-                    if (en) "Phone & Utility Apps  •  Hold OK to pin on TV"
-                    else "Apps do Celular  •  Segure OK para fixar na TV",
-                    phoneApps.size
+        val artCard = FrameLayout(this).apply {
+            clipChildren = true
+            applyRoundedClip(this, 18)
+            background = roundBox(0x18FFFFFF, 0x26FFFFFF, dp(1), 18)
+        }
+        artCard.addView(heroArtwork, FrameLayout.LayoutParams(dp(92), dp(92), Gravity.CENTER))
+        heroStage.addView(artCard, LinearLayout.LayoutParams(dp(190), dp(112)).apply {
+            leftMargin = dp(20)
+        })
+        heroInner.addView(heroStage)
+
+        // Abas em pílula centralizadas (estilo Samsung Tizen)
+        val tabBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(0, dp(4), 0, dp(4))
+        }
+        tabBar.addView(
+            tabPill("tab_foryou", if (en) "For You" else "Para Você", HomeTab.FOR_YOU),
+            LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(10) }
+        )
+        tabBar.addView(
+            tabPill("tab_stream", "Streaming", HomeTab.STREAMING),
+            LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(10) }
+        )
+        tabBar.addView(
+            tabPill("tab_media", if (en) "Music & Games" else "Música & Jogos", HomeTab.MEDIA_GAMES),
+            LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(10) }
+        )
+        tabBar.addView(
+            tabPill("tab_all", (if (en) "All Apps (" else "Todos (") + "${filteredBySearch.size})", HomeTab.ALL_APPS),
+            LinearLayout.LayoutParams(-2, -2)
+        )
+        heroInner.addView(tabBar)
+        heroContainer.addView(heroInner)
+
+        // --- CONTEÚDO DAS FILEIRAS ABAIXO DO HERO ---
+        val shelvesCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            clipChildren = false
+            clipToPadding = false
+            setPadding(dp(24), dp(4), dp(24), dp(36))
+        }
+
+        when (currentTab) {
+            HomeTab.FOR_YOU -> {
+                val topRowApps = (favApps + recentApps + streamingApps)
+                    .distinctBy { it.activityInfo.packageName }
+                    .take(12)
+
+                if (topRowApps.isNotEmpty()) {
+                    shelvesCol.addView(
+                        sectionHeader(
+                            if (recentApps.isNotEmpty() || favApps.isNotEmpty()) {
+                                if (en) "Recent & Recommended" else "Recentes & Recomendados"
+                            } else {
+                                if (en) "Featured Streaming" else "Destaques de Streaming"
+                            }
+                        )
+                    )
+                    shelvesCol.addView(showcaseRow(topRowApps))
+                }
+
+                // Faixa central de ícones quadrados coloridos (assinatura visual do layout)
+                val quickBarApps = (streamingApps + musicApps + gameApps + favApps)
+                    .distinctBy { it.activityInfo.packageName }
+                if (quickBarApps.isNotEmpty()) {
+                    shelvesCol.addView(brandSquareRow(quickBarApps))
+                }
+
+                // Terceira fileira aparecendo no rodapé
+                if (mediaAndGames.isNotEmpty()) {
+                    shelvesCol.addView(
+                        sectionHeader(if (en) "Music & Gaming" else "Música & Jogos", mediaAndGames.size)
+                    )
+                    shelvesCol.addView(showcaseRow(mediaAndGames))
+                } else if (visibleApps.isNotEmpty() && topRowApps.isEmpty()) {
+                    shelvesCol.addView(sectionHeader(if (en) "Applications" else "Aplicativos", filteredBySearch.size))
+                    shelvesCol.addView(appGrid(filteredBySearch, columns = 5))
+                }
+            }
+
+            HomeTab.STREAMING -> {
+                if (streamingApps.isNotEmpty()) {
+                    shelvesCol.addView(sectionHeader("Streaming & TV", streamingApps.size))
+                    shelvesCol.addView(showcaseRow(streamingApps))
+                    shelvesCol.addView(brandSquareRow(streamingApps))
+                } else {
+                    shelvesCol.addView(sectionHeader(if (en) "No streaming apps found" else "Nenhum app de streaming encontrado"))
+                }
+            }
+
+            HomeTab.MEDIA_GAMES -> {
+                if (musicApps.isNotEmpty()) {
+                    shelvesCol.addView(sectionHeader(if (en) "Music & Audio" else "Música & Áudio", musicApps.size))
+                    shelvesCol.addView(showcaseRow(musicApps))
+                }
+                if (gameApps.isNotEmpty()) {
+                    shelvesCol.addView(sectionHeader(if (en) "Games" else "Jogos", gameApps.size))
+                    shelvesCol.addView(showcaseRow(gameApps))
+                }
+                if (musicApps.isEmpty() && gameApps.isEmpty()) {
+                    shelvesCol.addView(sectionHeader(if (en) "No music or games found" else "Nenhum app de música ou jogo encontrado"))
+                }
+            }
+
+            HomeTab.ALL_APPS -> {
+                shelvesCol.addView(
+                    sectionHeader(
+                        if (en) "All Installed Apps  •  Hold OK to pin"
+                        else "Todos os Apps  •  Segure OK para fixar",
+                        filteredBySearch.size
+                    )
                 )
-            )
-            rootContent.addView(appGrid(phoneApps, columns = 5))
-        } else {
-            // MODO SMART TV: Apenas vitrines de entretenimento
-            val favApps = getSavedList("favorites").mapNotNull { pk ->
-                visibleApps.firstOrNull { it.activityInfo.packageName == pk }
+                shelvesCol.addView(appGrid(filteredBySearch, columns = 5))
             }
-            if (favApps.isNotEmpty()) {
-                rootContent.addView(sectionHeader(if (en) "Favorites" else "Favoritos", favApps.size))
-                rootContent.addView(carouselRow(favApps, cardWidthDp = 248, cardHeightDp = 140))
-            }
+        }
 
-            val recentApps = getSavedList("recent").mapNotNull { pk ->
-                visibleApps.firstOrNull { it.activityInfo.packageName == pk }
-            }
-            if (recentApps.isNotEmpty()) {
-                rootContent.addView(sectionHeader(if (en) "Continue / Recent" else "Continuar / Recentes"))
-                rootContent.addView(carouselRow(recentApps, cardWidthDp = 220, cardHeightDp = 124))
-            }
+        val initialApp = favApps.firstOrNull()
+            ?: recentApps.firstOrNull()
+            ?: streamingApps.firstOrNull()
+            ?: mediaAndGames.firstOrNull()
+            ?: filteredBySearch.firstOrNull()
 
-            if (streamingApps.isNotEmpty()) {
-                rootContent.addView(sectionHeader(if (en) "Streaming & TV" else "Streaming & TV", streamingApps.size))
-                rootContent.addView(carouselRow(streamingApps, cardWidthDp = 236, cardHeightDp = 132))
+        if (initialApp != null) {
+            updateHero(initialApp)
+            if (theme.dynamic) {
+                currentHeroColor = getDominantColor(initialApp, theme.heroFallback)
             }
+        }
+        heroContainer.background = makeHeroBackdrop(currentHeroColor, theme.baseDark)
 
-            if (musicApps.isNotEmpty()) {
-                rootContent.addView(sectionHeader(if (en) "Music & Audio" else "Música & Áudio", musicApps.size))
-                rootContent.addView(carouselRow(musicApps, cardWidthDp = 216, cardHeightDp = 122))
-            }
-
-            if (gameApps.isNotEmpty()) {
-                rootContent.addView(sectionHeader(if (en) "Games" else "Jogos", gameApps.size))
-                rootContent.addView(carouselRow(gameApps, cardWidthDp = 224, cardHeightDp = 126))
-            }
-
-            // Fallback caso o aparelho ainda não tenha nenhum app de mídia instalado
-            if (favApps.isEmpty() && streamingApps.isEmpty() && musicApps.isEmpty() && gameApps.isEmpty()) {
-                rootContent.addView(sectionHeader(if (en) "All Applications" else "Todos os Aplicativos", visibleApps.size))
-                rootContent.addView(appGrid(visibleApps, columns = 5))
-            }
-
-            val initialFocusApp = favApps.firstOrNull()
-                ?: recentApps.firstOrNull()
-                ?: streamingApps.firstOrNull()
-                ?: musicApps.firstOrNull()
-                ?: gameApps.firstOrNull()
-                ?: visibleApps.firstOrNull()
-
-            if (initialFocusApp != null && theme.dynamic) {
-                val c = getDominantColor(initialFocusApp, theme.accent)
-                currentBgTop = darkenColor(c, 0.34f)
-                currentBgBottom = darkenColor(c, 0.08f)
-            }
+        val mainColumn = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            clipChildren = false
+            clipToPadding = false
+            addView(heroContainer, LinearLayout.LayoutParams(-1, -2))
+            addView(shelvesCol, LinearLayout.LayoutParams(-1, -2))
         }
 
         val scroll = ScrollView(this).apply {
             isVerticalScrollBarEnabled = false
             clipChildren = false
             clipToPadding = false
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                intArrayOf(currentBgTop, currentBgBottom)
-            )
-            addView(rootContent)
+            setBackgroundColor(theme.baseDark)
+            addView(mainColumn)
+        }
+        rootScroll = scroll
+
+        val rootShell = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setBackgroundColor(theme.baseDark)
+            addView(leftRail, LinearLayout.LayoutParams(dp(56), -1))
+            addView(scroll, LinearLayout.LayoutParams(0, -1, 1f))
         }
 
-        rootScroll = scroll
-        setContentView(scroll)
+        setContentView(rootShell)
         (viewToRestoreFocus ?: firstFocusableCard)?.requestFocus()
     }
 }
