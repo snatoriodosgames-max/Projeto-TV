@@ -4,6 +4,7 @@ import android.animation.ArgbEvaluator
 import android.animation.ValueAnimator
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.Instrumentation
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.ApplicationInfo
@@ -31,6 +32,7 @@ import android.text.SpannableString
 import android.text.TextUtils
 import android.text.style.ForegroundColorSpan
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewOutlineProvider
@@ -190,9 +192,65 @@ class MainActivity : Activity() {
         combined.sortedBy { it.loadLabel(packageManager).toString().lowercase() }
     }
 
+    private var remote: RemoteServer? = null
+    private var remotePin = ""
+
+    private fun startRemote() {
+        if (remote != null) return
+        val pin = prefs.getString("remote_pin", null)
+            ?: RemoteServer.newPin().also { prefs.edit().putString("remote_pin", it).apply() }
+        remotePin = pin
+        remote = RemoteServer(
+            RemoteServer.PORT,
+            pin,
+            { key -> handleRemoteKey(key) },
+            { text -> handleRemoteText(text) }
+        ).also { it.start() }
+    }
+
+    private fun handleRemoteKey(k: String) {
+        val code = when (k) {
+            "UP" -> KeyEvent.KEYCODE_DPAD_UP
+            "DOWN" -> KeyEvent.KEYCODE_DPAD_DOWN
+            "LEFT" -> KeyEvent.KEYCODE_DPAD_LEFT
+            "RIGHT" -> KeyEvent.KEYCODE_DPAD_RIGHT
+            "OK" -> KeyEvent.KEYCODE_DPAD_CENTER
+            else -> -1
+        }
+        if (code != -1) {
+            try { Instrumentation().sendKeyDownUpSync(code) } catch (_: Exception) {}
+            return
+        }
+        runOnUiThread {
+            when (k) {
+                "BACK" -> onBackPressed()
+                "HOME" -> {
+                    searchQuery = ""
+                    currentTab = HomeTab.FOR_YOU
+                    build()
+                }
+            }
+        }
+    }
+
+    private fun handleRemoteText(t: String) {
+        runOnUiThread {
+            searchQuery = t.trim()
+            currentTab = if (searchQuery.isEmpty()) HomeTab.FOR_YOU else HomeTab.ALL_APPS
+            build()
+        }
+    }
+
+    override fun onDestroy() {
+        remote?.stop()
+        remote = null
+        super.onDestroy()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = getSharedPreferences("cfg", MODE_PRIVATE)
+        startRemote()
         build()
     }
 
@@ -1210,6 +1268,14 @@ class MainActivity : Activity() {
             topStatus.addView(hiddenBtn, LinearLayout.LayoutParams(-2, -2).apply {
                 rightMargin = dp(10)
             })
+        }
+
+        RemoteServer.localIp()?.let { ip ->
+            topStatus.addView(TextView(this).apply {
+                text = "Controle: http://$ip:${RemoteServer.PORT}/?pin=$remotePin"
+                textSize = 11f
+                setTextColor(0x99FFFFFF.toInt())
+            }, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(14) })
         }
 
         val langBtn = TextView(this).apply {
