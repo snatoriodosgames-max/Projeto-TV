@@ -118,7 +118,7 @@ class RemoteServer(
     }
 
     companion object {
-        const val PORT = 8765
+        const val PORT = 4011
 
         fun newPin(): String = String.format("%06d", SecureRandom().nextInt(1000000))
 
